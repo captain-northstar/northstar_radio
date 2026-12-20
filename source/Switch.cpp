@@ -249,6 +249,19 @@ static bool AreaHasOwnMusic(int area)
     return area == 1 || area == 4 || area == 5 || (area >= 14 && area <= 17);
 }
 
+// ---- The game's own sounds on foot (2026-12-20) ---------------------------------------------------------------------
+// User: the radio muted the ambient sounds while the player is outside. On foot, ServiceGameMode plays the game's
+// ambience through the music stream: the city, the water and the beach (10 CITY, 11 WATER, 12 BEACHAMB, their hurricane
+// versions 13-15), the Riot mission's crowd (21 LAW4RIOT), the rooms' music (16-20) and the silent track of quiet
+// interiors (22 AMBSIL). Native audio used to be lifted only in interiors, so outdoors none of it played. It is now
+// lifted whenever the player is on foot - the car radio never runs then, so no stock station and no banner. Getting
+// into a vehicle stops the track that plays with the music-mode change below, as for the rooms' music, so it does not
+// go on playing under the car radio.
+static bool IsAmbienceTrack(int track)
+{
+    return track >= 10 && track <= 22;
+}
+
 // cMusicManager (0x980038): +0x3988 = the track playing, +0x398D = the music mode now (1 game, 4 disabled). A no-op
 // ServiceGameMode cannot stop a track it started, so re-patching while an interior's music played left it playing
 // outside (until a pause - the pause menu's music-mode change stops it). The same is done here: cDMAudio::ChangeMusicMode
@@ -636,7 +649,7 @@ public:
                              << std::endl;
                     }
                     else {
-                        gLog << "RadioHooks: byte-patch suppression active (lifted on foot in interiors)"
+                        gLog << "RadioHooks: byte-patch suppression active (lifted on foot, and in rooms with their own music)"
                              << "  [exe fingerprint " << gSitesMatched << "/6"
                              << (gSitesMatched < 6 ? ", rest already hooked by other mods]" : "]")
                              << std::endl;
@@ -719,28 +732,31 @@ public:
                         || st == 60;  // EXIT_CAR
                 }
 
-                // Native audio is allowed ONLY while the player is on foot inside an
-                // interior — never anywhere near a vehicle, so the native side can never
-                // latch a station banner. No timing window is involved any more.
+                // Native audio is allowed while the player is on foot (anywhere - the game's
+                // outdoor ambience plays through it, 2026-12-20) and in a vehicle only in the
+                // rooms with their own music - never anywhere near a car radio, so the native
+                // side can never latch a station banner. No timing window is involved any more.
                 //
                 // The reason a timed window was needed before: a patched (no-op)
                 // function cannot STOP a sound the game already started, so re-patching
                 // while interior music was playing froze it and it played forever.
                 // Fixed properly below by telling the game to stop it first.
-                bool allowNative = (CGame::currArea != 0) && (!vehicleBusy || AreaHasOwnMusic(CGame::currArea));
+                bool allowNative = !vehicleBusy || AreaHasOwnMusic(CGame::currArea);
 
                 if (allowNative != gNativeAudioAllowed) {
                     int playing = *(int*)kMusicPlayingTrack;
-                    bool roomMusic = playing >= 16 && playing <= 20;
-                    if (!allowNative && (roomMusic || AreaHasOwnMusic(gNativeArea))) {
-                        // Leaving a room with its own music: stop it with a music-mode change (see ChangeMusicMode) -
-                        // and not with SetRadioInCar, which the car radio never needed in these rooms.
-                        if (roomMusic) {
+                    bool ambience = IsAmbienceTrack(playing);
+                    if (!allowNative && (ambience || AreaHasOwnMusic(gNativeArea))) {
+                        // Getting into a vehicle with the game's ambience playing, or leaving a room with its own
+                        // music: stop it with a music-mode change (see ChangeMusicMode) - and not with SetRadioInCar,
+                        // which the car radio never needed in these rooms.
+                        if (ambience) {
                             ChangeMusicMode(3);
                             gMusicCycle = 1;
                             gMusicCycleTick = GetTickCount();
                             if (gLog.is_open())
-                                gLog << "RadioHooks: room music (track " << playing << ") stopped on leaving area " << gNativeArea << std::endl;
+                                gLog << "RadioHooks: ambience (track " << playing << ") stopped (area " << gNativeArea
+                                     << " -> " << CGame::currArea << ", vehicle " << (vehicleBusy ? 1 : 0) << ")" << std::endl;
                         }
                     }
                     else if (!allowNative) {

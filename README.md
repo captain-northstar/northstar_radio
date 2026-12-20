@@ -14,6 +14,7 @@ Version 1.3
 - Radio from passing cars: the left/right pan and the duller sound of cars behind you now follow the camera as it turns. The plugin read the camera's position and direction from the wrong matrix, so the sound did not move with the view.
 - Radio from passing cars: the car that is playing keeps being followed while another car comes nearer, instead of its volume and side freezing until the nearer car took over.
 - Wrecked cars no longer play radio.
+- The game's own sounds outdoors are back: on foot you hear the city, the sea and the beach again (and their storm versions during the hurricane), as in the original game. The plugin switched the game's music system off everywhere outside interiors, which silenced them. They stop as you get into a vehicle, where the radio takes over, and come back when you get out.
 
 Version 1.2
 - New 3D ambient radio: the radio heard from passing cars is now spatial. The sound pans between your speakers following the car's position relative to the camera, the muffling opens up as the car gets close (a distant radio is all bass; the actual music emerges as it approaches), cars behind the camera sound duller, and a doppler effect shifts the pitch as the car drives past — like real life. Toggle with AmbientRadio3D in [SETTINGS] (on by default; set 0 for the old flat volume-only fade). Requires AmbientRadio = 1.
