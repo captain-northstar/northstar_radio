@@ -1,3 +1,4 @@
+#include "eEntityStatus.h"
 #include "plugin.h"
 #include "CPlayerPed.h"
 #include "CPed.h"
@@ -340,6 +341,7 @@ static CVehicle* GetValidAmbientVehicle()
     CVehicle* v = pool->GetAt(gAmbientVehicleIdx);
     if (v != gAmbientVehicle) return nullptr;
     if (v->m_nModelIndex != gAmbientVehicleModel) return nullptr;
+    if (v->m_nState == STATUS_WRECKED) return nullptr;   // (2026-12-13) a wreck plays nothing
     return v;
 }
 
@@ -384,8 +386,10 @@ static void UpdateAmbientSpatial(const CVector& playerPos, float gameVol)
     // the car direction projected onto it, at nearly full strength (a car passing
     // on your right IS nearly all in your right ear). Relaxed to centre only when
     // it is practically on top of us.
-    const CVector& camPos = TheCamera.m_CameraMatrix.pos;
-    const CVector& camAt = TheCamera.m_CameraMatrix.at;
+    // (2026-12-13: TheCamera.m_CameraMatrix is the INVERSE of the camera's matrix, so the pan and the behind-you
+    // muffle did not follow the camera. Its own matrix holds where it is, and its "up" is where it looks.)
+    const CVector& camPos = TheCamera.pos;
+    const CVector& camAt = TheCamera.up;
     float rx = camAt.y, ry = -camAt.x;
     float rlen = sqrtf(rx * rx + ry * ry);
     float dx = vehPos.x - camPos.x, dy = vehPos.y - camPos.y;
@@ -536,6 +540,7 @@ public:
 
                         // Only play if someone is in the car
                         if (!pVeh->m_pDriver) continue;
+                        if (pVeh->m_nState == STATUS_WRECKED) continue;
 
                         CVector vehPos = pVeh->GetPosition();
                         float distSq = DistanceSq(playerPos, vehPos);
@@ -620,6 +625,9 @@ public:
                     if (closestVehicle != gAmbientVehicle || closestStation != gAmbientStation) {
                         if (distance >= START_DISTANCE && !gAmbientLoadingInProgress)
                             StartAmbientLoad(closestStation, closestVehicle, closestVehicleIdx);
+                        else
+                            UpdateAmbientSpatial(playerPos, gameVol);   // (2026-12-13) the car playing goes on being
+                            // followed while another is nearer: its volume and side stood still
                     }
                     else {
                         UpdateAmbientSpatial(playerPos, gameVol);
